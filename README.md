@@ -100,6 +100,6 @@ Voice Recognition supplies identity for a single turn. Sentient's own conversati
 
 ## Development
 
-Run the tests with `pip install -r requirements_test.txt && pytest -q`. They cover the engine endpoint (authentication, size limits, error mapping) and the per-turn speaker lookup, without needing the voice models. The Validate workflow also runs hassfest and HACS checks.
+Run the tests with `pip install -r requirements_test.txt && pytest -q`. They cover the engine endpoint (authentication, size limits, error mapping), the model download and the per-turn speaker lookup, without needing the voice models. The Validate workflow also runs hassfest and HACS checks. The Voice Engine workflow builds and starts the app, and checks every model source once a week.
 
 Licence: MIT.

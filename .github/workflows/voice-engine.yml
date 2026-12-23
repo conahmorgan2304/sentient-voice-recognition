@@ -1,0 +1,52 @@
+name: Voice Engine
+
+# Builds the app exactly as Home Assistant does. The weekly run notices a model file moving or changing at its source.
+on:
+  push:
+    branches: [main]
+    paths: ["addons/**", .github/workflows/voice-engine.yml]
+  pull_request:
+    paths: ["addons/**", .github/workflows/voice-engine.yml]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the app
+        run: docker build -t voice-engine addons/sentient_voice_engine
+      - name: Start it and check it is healthy
+        run: |
+          token=$(openssl rand -hex 24)
+          mkdir data && echo "{\"token\": \"$token\"}" > data/options.json
+          docker run -d --name engine -p 10487:10487 -v "$PWD/data:/data:ro" voice-engine
+          curl -sS --retry 20 --retry-delay 1 --retry-all-errors --fail \
+            -H "Authorization: Bearer $token" http://127.0.0.1:10487/v1/health | tee health.json
+          grep -q '"dimension": 192' health.json
+      - name: Show the app's log
+        if: failure()
+        run: docker logs engine
+      - name: Check every model source, including the backups
+        if: always()
+        working-directory: addons/sentient_voice_engine
+        run: |
+          python3 - <<'PY'
+          from download_models import MODELS, fetch
+
+          bad = 0
+          for name, max_bytes, sources in MODELS:
+              for url, digest in sources:
+                  try:
+                      fetch(url, digest, max_bytes)
+                      print("ok", url)
+                  except (OSError, ValueError) as err:
+                      bad += 1
+                      print(f"::error::{name} from {url}: {err}")
+          raise SystemExit(bool(bad))
+          PY

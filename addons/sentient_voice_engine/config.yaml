@@ -1,5 +1,5 @@
 name: Sentient Voice Engine
-version: "0.1.0"
+version: "0.1.1"
 slug: sentient_voice_engine
 url: https://github.com/conahmorgan2304/sentient-voice-recognition
 description: Local speaker embeddings for Sentient Voice Recognition
