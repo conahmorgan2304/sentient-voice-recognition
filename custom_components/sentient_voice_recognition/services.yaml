@@ -26,3 +26,9 @@ set_match_threshold:
           min: 0.5
           max: 0.9
           step: 0.01
+delete_speaker:
+  fields:
+    speaker_id:
+      required: true
+      selector:
+        text:

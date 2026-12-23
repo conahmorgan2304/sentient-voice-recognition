@@ -91,6 +91,8 @@ Update Voice Recognition to **0.2.5** or later and [Sentient](https://github.com
 
 Ask **“Can you tell me who you think is speaking to you right now?”** in English. The longer phrase gives Voice Recognition more speech to analyse. Sentient reports the current match or says it couldn't match your voice. In guest mode, Sentient keeps the name out of this reply. Turning the local setting off stops the local handoff and keeps the saved profiles.
 
+From **0.5.0**, that local handoff also says how sure the match was: the similarity, the lead over the next saved voice, and whether the voice was matched just now or kept from a moment ago. Sentient's people profiles use it to decide when to ask who is speaking before using anything personal.
+
 Voice Recognition supplies identity for a single turn. Sentient's own conversation history and account identity continue to work through their existing Home Assistant session rules. Use one speaker per utterance when testing.
 
 [Home Assistant local app installation guide](https://contributors.home-assistant.io/apps/first-app/)  

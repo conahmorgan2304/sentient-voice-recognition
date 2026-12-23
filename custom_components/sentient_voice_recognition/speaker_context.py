@@ -13,11 +13,17 @@ from .const import DOMAIN
 
 @dataclass(frozen=True, slots=True)
 class SpeakerTurn:
-    """A local result. Both fields are None when the speaker is unknown."""
+    """A local result. Both name fields are None when the speaker is unknown.
+
+    reason, similarity and lead say how sure the match was, so a voice kept from a moment ago never looks like a
+    strong match: a carried-over match has no similarity of its own."""
 
     speaker_id: str | None
     display_name: str | None
     share_name: bool = False
+    reason: str | None = None  # matched, carried_over, below_threshold, ambiguous, insufficient_speech...
+    similarity: float | None = None
+    lead: float | None = None  # how far ahead of the next saved voice; None with only one saved
 
 
 def _request_key(request: ConversationInput) -> tuple:

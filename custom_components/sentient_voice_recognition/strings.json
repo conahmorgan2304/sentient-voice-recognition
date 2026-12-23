@@ -205,6 +205,16 @@
       "name": "Voice recognition status",
       "description": "Reports whether the voice engine is reachable, each saved voice and how close the nearest other voice is, and the match level."
     },
+    "delete_speaker": {
+      "name": "Delete a saved voice",
+      "description": "Removes one saved voice for good. Home Assistant backups made earlier may still hold it.",
+      "fields": {
+        "speaker_id": {
+          "name": "Speaker ID",
+          "description": "The ID shown by the voice recognition status action."
+        }
+      }
+    },
     "set_match_threshold": {
       "name": "Set the match level",
       "description": "Changes how similar a voice must be to be matched (0.50 to 0.90). Lower matches more easily but risks a wrong name.",

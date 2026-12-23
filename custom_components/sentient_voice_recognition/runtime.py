@@ -378,7 +378,7 @@ class Runtime:
         for key, profile in self.profiles.items():
             others = [(cosine(profile.vector, o.vector), o.name) for k, o in self.profiles.items() if k != key]
             best = max(others, default=None)
-            out.append({"name": profile.name, "nearest": best[1] if best else None,
+            out.append({"speaker_id": key, "name": profile.name, "nearest": best[1] if best else None,
                         "nearest_score": round(best[0], 2) if best else None})
         return out
 

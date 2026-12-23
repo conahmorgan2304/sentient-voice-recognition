@@ -244,3 +244,27 @@ async def test_a_lesson_not_yet_written_is_saved_when_the_integration_closes(run
         assert save.await_args.args[0]["profiles"]["a1"]["anchor"] == list(ALEX)
         await runtime.async_close()
         save.assert_awaited_once()  # nothing new to write
+
+
+# ----- how sure the match was ---------------------------------------------------------------------------------
+async def test_the_agent_is_told_how_sure_the_match_was(hass, runtime):
+    from custom_components.sentient_voice_recognition import conversation as conv
+
+    agent = agent_for(hass, runtime, local_speaker=True)
+    seen = []
+    real = conv.speaker_turn
+
+    def spy(request, agent_id, result):
+        seen.append(result)
+        return real(request, agent_id, result)
+
+    with patch.object(conv, "speaker_turn", spy):
+        for text, match in (("what is the weather doing tomorrow", Match("a1", 0.8, "matched", 0.3)),
+                            ("yes", Match(None, None, "insufficient_speech")),
+                            ("tell me about the garden please", Match(None, 0.5, "below_threshold"))):
+            runtime.handoff.offer(text, match)
+            await run(agent, ask(text))
+    strong, carried, unknown = seen
+    assert (strong.speaker_id, strong.reason, strong.similarity, strong.lead) == ("a1", "matched", 0.8, 0.3)
+    assert (carried.speaker_id, carried.reason, carried.similarity) == ("a1", "carried_over", None)
+    assert (unknown.speaker_id, unknown.display_name, unknown.reason) == (None, None, "below_threshold")
