@@ -69,8 +69,22 @@ async def test_threshold_is_limited_to_the_supported_range(hass, services):
     ("cancel_speaker_enrolment", {}, False),
     ("status", {}, True),
     ("set_match_threshold", {"value": 0.65}, False),
+    ("delete_speaker", {"speaker_id": "a1"}, False),
 ])
 async def test_voice_management_actions_require_admin(hass, services, hass_read_only_user, service, data, returns):
     with pytest.raises(Unauthorized):
         await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=returns,
                                       context=Context(user_id=hass_read_only_user.id))
+
+
+async def test_deleting_a_voice_removes_only_that_one(hass, services):
+    from custom_components.sentient_voice_recognition.runtime import Profile, Runtime
+
+    vector = (1.0,) + (0.0,) * 511
+    services.runtime_data = runtime = Runtime(hass, "entry", SimpleNamespace())
+    runtime.profiles = {"a1": Profile("Alex", vector), "b2": Profile("Sam", vector)}
+    with patch.object(type(hass.config_entries), "async_loaded_entries", return_value=[services]):
+        await hass.services.async_call(DOMAIN, "delete_speaker", {"speaker_id": "a1"}, blocking=True)
+        assert list(runtime.profiles) == ["b2"]
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(DOMAIN, "delete_speaker", {"speaker_id": "a1"}, blocking=True)

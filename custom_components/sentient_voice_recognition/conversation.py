@@ -137,7 +137,12 @@ class VoiceRecognitionAgent(conversation.ConversationEntity):
             elif match.score is not None:
                 runtime.forget_speaker(where)  # a voice that was heard and didn't match: someone else is talking
             profile = runtime.profiles.get(match.speaker_id)
-            speaker = SpeakerTurn(match.speaker_id, profile.name, bool(self._entry.options.get(CONF_SHARE_NAME))) if profile else SpeakerTurn(None, None)
+            reason = "profile_removed" if match.speaker_id and not profile else match.reason
+            speaker = SpeakerTurn(
+                match.speaker_id if profile else None, profile.name if profile else None,
+                bool(profile and self._entry.options.get(CONF_SHARE_NAME)),
+                reason=reason, similarity=match.score, lead=match.lead,
+            )
             if self._entry.options.get(CONF_LOCAL_SPEAKER):
                 local_result = speaker
             self.hass.bus.async_fire(
@@ -147,7 +152,7 @@ class VoiceRecognitionAgent(conversation.ConversationEntity):
                     "speaker_name": speaker.display_name,
                     "similarity": round(match.score, 3) if match.score is not None else None,
                     "runner_up_gap": round(match.lead, 3) if match.lead is not None else None,
-                    "reason": "profile_removed" if match.speaker_id and not profile else match.reason,
+                    "reason": reason,
                     "device_id": user_input.device_id,
                     "satellite_id": user_input.satellite_id,
                 },

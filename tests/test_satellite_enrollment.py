@@ -161,7 +161,7 @@ async def test_distinctness_names_the_nearest_other_voice(runtime):
     for i in range(3):
         await runtime.async_satellite_take(take(i + 1), runtime.enrollment, i)
     out = runtime.distinctness()
-    assert out == [{"name": "Alex", "nearest": None, "nearest_score": None}]
+    assert out == [{"speaker_id": next(iter(runtime.profiles)), "name": "Alex", "nearest": None, "nearest_score": None}]
 
 
 async def test_expiry_clears_validated_samples_without_another_request(runtime):

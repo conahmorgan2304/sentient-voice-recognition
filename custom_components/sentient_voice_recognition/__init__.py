@@ -62,6 +62,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             return
         raise ServiceValidationError("Sentient Voice Recognition isn't running.")
 
+    async def delete_speaker(call: ServiceCall) -> None:
+        try:
+            await runtime().async_delete(call.data["speaker_id"])
+        except ProfileError as err:
+            raise ServiceValidationError(f"Can't delete that voice: {err.args[0].replace('_', ' ')}") from err
+
+    async_register_admin_service(
+        hass, DOMAIN, "delete_speaker", delete_speaker, schema=vol.Schema({vol.Required("speaker_id"): cv.string}))
     async_register_admin_service(hass, DOMAIN, "status", status, schema=vol.Schema({}), supports_response=SupportsResponse.ONLY)
     async_register_admin_service(
         hass, DOMAIN, "set_match_threshold", set_threshold,
