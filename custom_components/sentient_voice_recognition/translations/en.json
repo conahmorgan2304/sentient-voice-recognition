@@ -22,7 +22,7 @@
           "share_name": "Allows the conversation agent to receive the matched name for personalisation and automatic memory attribution. A cloud AI model can receive the name.",
           "engine_install": "Choose where you installed the Sentient Voice Engine app.",
           "local_commands": "Simple commands such as turning a light on are carried out by Home Assistant at once, without the conversation agent, and still work when the AI service is down. Who spoke is still reported. Questions and anything else go to the agent. Keep Prefer handling commands locally off in the Assist pipeline.",
-          "carry_speaker": "When a reply is too short to judge, such as yes or no, the voice matched in the last 90 seconds on that same speaker is kept. A voice that was heard and did not match is never given the earlier name.",
+          "carry_speaker": "Only a short acknowledgement, such as yes or no, may keep a tentative match within the same conversation and speaker for up to 90 seconds. It is never shared as a fresh voice identification. New requests, missing matches and recognition faults discard the earlier match.",
           "adaptive_profiles": "A very confident match moves that person's profile slightly towards how they sound on that microphone. Lessons are spaced ten minutes apart and the profile always stays close to the recorded samples. Recording the samples again resets it. Turning this off stops further learning and keeps what was learned."
         }
       }
@@ -67,7 +67,7 @@
           "engine_token": "Leave blank to keep the saved engine token.",
           "engine_install": "Choose where you installed the Sentient Voice Engine app.",
           "local_commands": "Simple commands such as turning a light on are carried out by Home Assistant at once, without the conversation agent, and still work when the AI service is down. Who spoke is still reported. Questions and anything else go to the agent. Keep Prefer handling commands locally off in the Assist pipeline.",
-          "carry_speaker": "When a reply is too short to judge, such as yes or no, the voice matched in the last 90 seconds on that same speaker is kept. A voice that was heard and did not match is never given the earlier name.",
+          "carry_speaker": "Only a short acknowledgement, such as yes or no, may keep a tentative match within the same conversation and speaker for up to 90 seconds. It is never shared as a fresh voice identification. New requests, missing matches and recognition faults discard the earlier match.",
           "adaptive_profiles": "A very confident match moves that person's profile slightly towards how they sound on that microphone. Lessons are spaced ten minutes apart and the profile always stays close to the recorded samples. Recording the samples again resets it. Turning this off stops further learning and keeps what was learned."
         }
       },

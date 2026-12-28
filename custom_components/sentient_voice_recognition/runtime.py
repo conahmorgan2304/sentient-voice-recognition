@@ -122,7 +122,7 @@ class Runtime:
         self.enrollment: SatelliteEnrollment | None = None
         self._enrollment_timer: asyncio.TimerHandle | None = None
         self.adaptive = False
-        self._recent: dict[str, tuple[str, float]] = {}
+        self._recent: dict[str, tuple[str, float, str]] = {}
         self._learned_at: dict[str, float] = {}
         self._unsaved_lesson = False
 
@@ -148,19 +148,22 @@ class Runtime:
     async def _async_save(self, profiles: dict[str, Profile]) -> None:
         await self._store.async_save(self._data(profiles))
         self.profiles = profiles
+        self._recent.clear()  # a re-enrolled or removed profile must not carry an old match
         self._unsaved_lesson = False
 
     # ----- a match carried through a conversation ------------------------------------------------------------
-    def remember_speaker(self, where: str | None, speaker_id: str) -> None:
-        """Note who was just matched on this speaker (in memory only)."""
-        if where:
-            self._recent[where] = (speaker_id, monotonic() + CARRY_SECONDS)
+    def remember_speaker(self, where: str | None, speaker_id: str, conversation_id: str | None) -> None:
+        """Note who was matched in this exact conversation, on this speaker."""
+        if where and conversation_id:
+            self._recent[where] = (speaker_id, monotonic() + CARRY_SECONDS, conversation_id)
+        else:
+            self.forget_speaker(where)
 
-    def recent_speaker(self, where: str | None) -> str | None:
-        """Who was matched on this speaker a moment ago, if anyone."""
+    def recent_speaker(self, where: str | None, conversation_id: str | None) -> str | None:
+        """A tentative continuation only, never a match across a new conversation."""
         if not where or (kept := self._recent.get(where)) is None:
             return None
-        if kept[1] < monotonic():
+        if kept[1] < monotonic() or not conversation_id or kept[2] != conversation_id:
             del self._recent[where]
             return None
         return kept[0]

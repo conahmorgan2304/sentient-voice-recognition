@@ -28,6 +28,18 @@ _LOGGER = logging.getLogger(__name__)
 LEFT_FOR_THE_AGENT = frozenset({"HassGetState", "HassMediaSearchAndPlay", "HassNevermind", "HassRespond", "HassGetWeather"})
 
 
+# A short acknowledgement can continue a conversation, but a new question,
+# command, name or wake word cannot establish that the same person is speaking.
+_SHORT_FOLLOW_UPS = frozenset({
+    "yes", "no", "yeah", "nope", "okay", "ok", "yes please", "no thanks",
+    "no thank you", "yes it is", "no it isn't", "thanks", "thank you",
+})
+
+
+def short_follow_up(text: str) -> bool:
+    return " ".join(text.casefold().replace("’", "'").strip(" .?!,").split()) in _SHORT_FOLLOW_UPS
+
+
 def skip_locally(result) -> bool:
     """True for a sentence Home Assistant matched but the agent should handle."""
     return result.intent.name in LEFT_FOR_THE_AGENT
@@ -120,27 +132,30 @@ class VoiceRecognitionAgent(conversation.ConversationEntity):
             and user_input.satellite_id == turn.enrollment.satellite_id
             and (index := sample_index(user_input.text)) is not None
         ):
+            runtime.forget_speaker(user_input.satellite_id or user_input.device_id)
             speech, more = await runtime.async_satellite_take(turn.audio or b"", turn.enrollment, index)
             response = intent.IntentResponse(language=user_input.language)
             response.async_set_speech(speech)
             return conversation.ConversationResult(
                 response=response, conversation_id=user_input.conversation_id, continue_conversation=more
             )
+        where = user_input.satellite_id or user_input.device_id
         if (match := None if turn is None else turn.match) is not None:
-            where = user_input.satellite_id or user_input.device_id
-            if match.reason == "matched":
-                runtime.remember_speaker(where, match.speaker_id)
-            elif match.reason == "insufficient_speech":
-                # too short to judge: keep the voice matched a moment ago on this same speaker
-                if self._entry.options.get(CONF_CARRY, True) and (kept := runtime.recent_speaker(where)):
-                    match = Match(kept, None, "carried_over")
-            elif match.score is not None:
-                runtime.forget_speaker(where)  # a voice that was heard and didn't match: someone else is talking
+            if match.reason == "matched" and match.speaker_id in runtime.profiles:
+                runtime.remember_speaker(where, match.speaker_id, user_input.conversation_id)
+            elif (match.reason == "insufficient_speech" and short_follow_up(user_input.text)
+                  and self._entry.options.get(CONF_CARRY, True)
+                  and (kept := runtime.recent_speaker(where, user_input.conversation_id))):
+                match = Match(kept, None, "carried_over")
+            else:
+                # Any new/uncertain request invalidates the earlier match. A
+                # short acknowledgement is the only permitted continuity hint.
+                runtime.forget_speaker(where)
             profile = runtime.profiles.get(match.speaker_id)
             reason = "profile_removed" if match.speaker_id and not profile else match.reason
             speaker = SpeakerTurn(
                 match.speaker_id if profile else None, profile.name if profile else None,
-                bool(profile and self._entry.options.get(CONF_SHARE_NAME)),
+                bool(profile and reason == "matched" and self._entry.options.get(CONF_SHARE_NAME)),
                 reason=reason, similarity=match.score, lead=match.lead,
             )
             if self._entry.options.get(CONF_LOCAL_SPEAKER):
@@ -159,12 +174,20 @@ class VoiceRecognitionAgent(conversation.ConversationEntity):
                 context=user_input.context,
             )
             if self._entry.options.get(CONF_SHARE_NAME):
-                identity = json.dumps({"likely_speaker_name": speaker.display_name})
+                identity = json.dumps({"likely_speaker_name": speaker.display_name if speaker.share_name else None})
                 prompt = (
                     f"{prompt or ''}\nLocal voice identification for this turn: {identity}. "
                     "Use a supplied name only for conversational personalization. "
                     "A null name means the speaker is unknown. Do not infer authorization from this result."
                 ).lstrip("\n")
+
+        elif where:
+            # Without a current Assist handoff, there is no fresh voice evidence.
+            runtime.forget_speaker(where)
+            if self._entry.options.get(CONF_SHARE_NAME):
+                prompt = (f"{prompt or ''}\nLocal voice identification for this turn: "
+                          '{"likely_speaker_name": null}. '
+                          "The speaker is unknown. Do not reuse a previous name.").lstrip("\n")
 
         if self._entry.options.get(CONF_LOCAL_COMMANDS) and (local := await self._async_local_command(user_input)):
             return local
