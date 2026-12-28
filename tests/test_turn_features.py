@@ -314,3 +314,32 @@ async def test_missing_voice_handoff_explicitly_discards_previous_name(hass, run
     _, forward, _, _ = await run(agent, ask("who is speaking"))
     assert '"likely_speaker_name": null' in forward.call_args.kwargs["extra_system_prompt"]
     assert runtime.recent_speaker(SAT, "c") is None
+
+
+@pytest.mark.parametrize("said", ["Yes.", "Yes, it is.", "Yep", "That's me!", "Oui", "はい。"])
+async def test_a_short_yes_says_whose_voice_was_carried_over(hass, runtime, said):
+    """Sentient's "Is that you?" needs to know whose voice the yes goes with, and that it's only carried over."""
+    from custom_components.sentient_voice_recognition import conversation as conv
+
+    seen, real = [], conv.speaker_turn
+    agent = agent_for(hass, runtime, share_name=True, local_speaker=True)
+    runtime.remember_speaker(SAT, "a1", "c")
+    request = ask(said)
+    runtime.handoff.offer(request.text, Match(None, None, "insufficient_speech"))
+    with patch.object(conv, "speaker_turn", lambda *a: seen.append(a[2]) or real(*a)):
+        _, forward, _, _ = await run(agent, request)
+    assert (seen[0].speaker_id, seen[0].reason, seen[0].share_name) == ("a1", "carried_over", True)
+    assert '"likely_speaker_name": null' in forward.call_args.kwargs["extra_system_prompt"]  # the AI isn't given it
+
+
+async def test_a_carried_voice_is_not_shared_when_sharing_is_off(hass, runtime):
+    from custom_components.sentient_voice_recognition import conversation as conv
+
+    seen, real = [], conv.speaker_turn
+    agent = agent_for(hass, runtime, share_name=False, local_speaker=True)
+    runtime.remember_speaker(SAT, "a1", "c")
+    request = ask("yes")
+    runtime.handoff.offer(request.text, Match(None, None, "insufficient_speech"))
+    with patch.object(conv, "speaker_turn", lambda *a: seen.append(a[2]) or real(*a)):
+        await run(agent, request)
+    assert not seen[0].share_name

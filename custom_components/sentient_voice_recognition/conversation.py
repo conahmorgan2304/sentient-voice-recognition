@@ -33,11 +33,16 @@ LEFT_FOR_THE_AGENT = frozenset({"HassGetState", "HassMediaSearchAndPlay", "HassN
 _SHORT_FOLLOW_UPS = frozenset({
     "yes", "no", "yeah", "nope", "okay", "ok", "yes please", "no thanks",
     "no thank you", "yes it is", "no it isn't", "thanks", "thank you",
+    "yep", "yup", "nah", "sure", "please", "it is", "it's me", "that's me", "that's right", "yes it's me", "yes that's me", "go ahead",
+    # yes and no elsewhere
+    "oui", "non", "ja", "nein", "sí", "si", "sì", "sim", "não", "nee", "nej", "nei", "joo", "ei", "tak", "nie", "ano", "ne", "da", "nu",
+    "igen", "nem", "evet", "hayır", "да", "нет", "так", "ні", "ναι", "όχι", "はい", "いいえ", "네", "아니요", "是", "不是", "نعم", "لا",
+    "כן", "לא", "हाँ", "नहीं", "হ্যাঁ", "না", "ใช่", "ไม่", "vâng", "không", "ya", "tidak",
 })
 
 
 def short_follow_up(text: str) -> bool:
-    return " ".join(text.casefold().replace("’", "'").strip(" .?!,").split()) in _SHORT_FOLLOW_UPS
+    return " ".join(text.casefold().replace("’", "'").strip(" .?!,。！？،؟।").replace(",", " ").split()) in _SHORT_FOLLOW_UPS
 
 
 def skip_locally(result) -> bool:
@@ -155,7 +160,8 @@ class VoiceRecognitionAgent(conversation.ConversationEntity):
             reason = "profile_removed" if match.speaker_id and not profile else match.reason
             speaker = SpeakerTurn(
                 match.speaker_id if profile else None, profile.name if profile else None,
-                bool(profile and reason == "matched" and self._entry.options.get(CONF_SHARE_NAME)),
+                # the setting itself; *reason* says it was only carried over, and Sentient never uses such a name as proof
+                bool(profile and self._entry.options.get(CONF_SHARE_NAME)),
                 reason=reason, similarity=match.score, lead=match.lead,
             )
             if self._entry.options.get(CONF_LOCAL_SPEAKER):
@@ -174,7 +180,7 @@ class VoiceRecognitionAgent(conversation.ConversationEntity):
                 context=user_input.context,
             )
             if self._entry.options.get(CONF_SHARE_NAME):
-                identity = json.dumps({"likely_speaker_name": speaker.display_name if speaker.share_name else None})
+                identity = json.dumps({"likely_speaker_name": speaker.display_name if speaker.share_name and reason == "matched" else None})
                 prompt = (
                     f"{prompt or ''}\nLocal voice identification for this turn: {identity}. "
                     "Use a supplied name only for conversational personalization. "
