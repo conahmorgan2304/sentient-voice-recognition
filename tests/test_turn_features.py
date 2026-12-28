@@ -135,16 +135,16 @@ async def test_a_short_follow_up_keeps_the_voice_matched_a_moment_ago_on_that_sp
 
 
 async def test_nothing_is_carried_to_another_speaker_after_the_window_or_when_switched_off(hass, runtime):
-    runtime.remember_speaker(SAT, "a1")
-    assert runtime.recent_speaker(SAT) == "a1"
-    assert runtime.recent_speaker("assist_satellite.lounge") is None and runtime.recent_speaker(None) is None
+    runtime.remember_speaker(SAT, "a1", "c")
+    assert runtime.recent_speaker(SAT, "c") == "a1"
+    assert runtime.recent_speaker("assist_satellite.lounge", "c") is None and runtime.recent_speaker(None, "c") is None
     with patch.object(rt_mod, "monotonic", return_value=rt_mod.monotonic() + rt_mod.CARRY_SECONDS + 1):
-        assert runtime.recent_speaker(SAT) is None
+        assert runtime.recent_speaker(SAT, "c") is None
 
     events = []
     hass.bus.async_listen(EVENT_IDENTIFIED, events.append)
     agent = agent_for(hass, runtime, carry_speaker=False)
-    runtime.remember_speaker(SAT, "a1")
+    runtime.remember_speaker(SAT, "a1", "c")
     request = ask("yes")
     runtime.handoff.offer(request.text, Match(None, None, "insufficient_speech"))
     await run(agent, request)
@@ -156,13 +156,13 @@ async def test_a_voice_that_did_not_match_is_never_given_the_earlier_name(hass, 
     events = []
     hass.bus.async_listen(EVENT_IDENTIFIED, events.append)
     agent = agent_for(hass, runtime)
-    runtime.remember_speaker(SAT, "a1")
+    runtime.remember_speaker(SAT, "a1", "c")
     request = ask("tell me a long story about something else entirely")
     runtime.handoff.offer(request.text, Match(None, 0.3, "below_threshold"))
     await run(agent, request)
     await hass.async_block_till_done()
     assert events[0].data["reason"] == "below_threshold" and events[0].data["speaker_name"] is None
-    assert runtime.recent_speaker(SAT) is None  # someone else is talking now
+    assert runtime.recent_speaker(SAT, "c") is None  # someone else is talking now
 
 
 # ----- learning from strong matches -------------------------------------------------------------------------
@@ -268,3 +268,49 @@ async def test_the_agent_is_told_how_sure_the_match_was(hass, runtime):
     assert (strong.speaker_id, strong.reason, strong.similarity, strong.lead) == ("a1", "matched", 0.8, 0.3)
     assert (carried.speaker_id, carried.reason, carried.similarity) == ("a1", "carried_over", None)
     assert (unknown.speaker_id, unknown.display_name, unknown.reason) == (None, None, "below_threshold")
+
+
+@pytest.mark.parametrize("text,conversation_id,reason", [
+    ("who is speaking right now", "c", "insufficient_speech"),
+    ("Hey Jarvis", "c", "insufficient_speech"),
+    ("voice sample one", "c", "insufficient_speech"),
+    ("turn on the light", "c", "insufficient_speech"),
+    ("yes", "new-conversation", "insufficient_speech"),
+    ("yes", "c", "engine_unavailable"),
+    ("yes", "c", "recognition_busy"),
+])
+async def test_uncertain_or_new_requests_cannot_inherit_a_name(hass, runtime, text, conversation_id, reason):
+    from dataclasses import replace
+    events = []
+    hass.bus.async_listen(EVENT_IDENTIFIED, events.append)
+    agent = agent_for(hass, runtime, share_name=True, local_speaker=True)
+    first = ask("what is the weather doing tomorrow afternoon")
+    runtime.handoff.offer(first.text, Match("a1", 0.8, "matched"))
+    await run(agent, first)
+    await hass.async_block_till_done()
+    assert events[-1].data["reason"] == "matched"
+    second = replace(ask(text), conversation_id=conversation_id)
+    runtime.handoff.offer(second.text, Match(None, None, reason))
+    _, forward, _, _ = await run(agent, second)
+    await hass.async_block_till_done()
+    assert events[-1].data["speaker_name"] is None
+    assert events[-1].data["reason"] == reason
+    assert '"likely_speaker_name": null' in forward.call_args.kwargs["extra_system_prompt"]
+    assert runtime.recent_speaker(SAT, "c") is None
+
+
+async def test_short_acknowledgement_is_tentative_and_never_shared_as_a_fresh_name(hass, runtime):
+    runtime.remember_speaker(SAT, "a1", "c")
+    agent = agent_for(hass, runtime, share_name=True, local_speaker=True)
+    request = ask("yes")
+    runtime.handoff.offer(request.text, Match(None, None, "insufficient_speech"))
+    _, forward, _, _ = await run(agent, request)
+    assert '"likely_speaker_name": null' in forward.call_args.kwargs["extra_system_prompt"]
+
+
+async def test_missing_voice_handoff_explicitly_discards_previous_name(hass, runtime):
+    runtime.remember_speaker(SAT, "a1", "c")
+    agent = agent_for(hass, runtime, share_name=True)
+    _, forward, _, _ = await run(agent, ask("who is speaking"))
+    assert '"likely_speaker_name": null' in forward.call_args.kwargs["extra_system_prompt"]
+    assert runtime.recent_speaker(SAT, "c") is None
